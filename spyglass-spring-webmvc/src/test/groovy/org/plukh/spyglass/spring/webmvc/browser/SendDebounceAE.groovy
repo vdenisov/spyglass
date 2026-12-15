@@ -36,6 +36,50 @@ class SendDebounceAE extends SpyglassSpecBase {
         page.locator('.btn-send').textContent().trim() == 'Sending…'
     }
 
+    def "re-sending via #trigger keeps the previous response and panel position until replacement"() {
+        given: 'a tall first response and a second request we can finish on demand'
+        page.setViewportSize(1200, 400)
+        Route pending = null
+        int calls = 0
+        def result = { String marker ->
+            new Route.FulfillOptions().setContentType('text/plain').setBody(marker + ('\nline' * 80))
+        }
+        page.route('**/widgets/**', ({ Route route ->
+            if (++calls == 1) route.fulfill(result('first result'))
+            else pending = route
+        } as Consumer<Route>))
+        page.click('.btn-send')
+        def response = page.locator('.response')
+        assertThat(response).containsText('first result')
+        def panel = page.locator('.main')
+        page.locator(anchor).evaluate("el => el.scrollIntoView({block: 'start'})")
+        def before = panel.evaluate('el => el.scrollTop')
+        assert before > 0
+
+        when:
+        if (trigger == 'button') page.click('.btn-send')
+        else page.keyboard().press('Control+Enter')
+        page.waitForSelector('.btn-cancel')
+
+        then:
+        panel.evaluate('el => el.scrollTop') == before
+        response.textContent().contains('first result')
+        response.getAttribute('aria-busy') == 'true'
+
+        when:
+        pending.fulfill(result('second result'))
+
+        then:
+        assertThat(response).containsText('second result')
+        response.getAttribute('aria-busy') != 'true'
+        panel.evaluate('el => el.scrollTop') == before
+
+        where:
+        trigger    | anchor
+        'button'   | '.btn-send'
+        'shortcut' | '.response'
+    }
+
     def "a fast request shows neither the Sending… morph nor a Cancel"() {
         given: 'a route that responds immediately, well within the debounce window'
         page.route('**/widgets/**', ({ Route route ->
