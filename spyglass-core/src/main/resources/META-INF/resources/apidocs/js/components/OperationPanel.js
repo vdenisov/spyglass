@@ -482,8 +482,9 @@ export default {
       const ctrl = new AbortController()
       const mySeq = ++es.seq
       es.inflight = ctrl
+      // Keep the previous response mounted until this send settles so the panel doesn't
+      // shrink and clamp its scroll position while the request is in flight.
       es.sending = true
-      es.response = null
       armCancelTimer(es, mySeq)
       try {
         const t0 = performance.now()
@@ -794,7 +795,7 @@ export default {
               <button v-if="showCancel" class="btn-cancel" type="button"
                 v-tip="'Cancel the in-flight request'" @click="cancel">Cancel</button>
             </span>
-            <span v-if="!sending" class="kbd-hint" v-tip="'Keyboard shortcut to send the request'">{{ sendHint }}</span>
+            <span class="kbd-hint" :aria-hidden="sending" v-tip="'Keyboard shortcut to send the request'">{{ sendHint }}</span>
           </span>
           <!-- Form utilities (serialize / reset the current form) on their own row, kept clear of the
                execute action below. The bar is column-reversed so this row sits on top visually while
@@ -811,7 +812,7 @@ export default {
           </div>
         </div>
 
-        <ResponseView v-if="response" :resp="response" :name="downloadName" :operation="operation" />
+        <ResponseView v-if="response" :aria-busy="sending" :resp="response" :name="downloadName" :operation="operation" />
 
         <RequestLogPanel v-if="requestLogEnabled" :op-id="operation.id" :fold-n="requestLogFoldN"
           :reload-seq="logReloadSeq" @replay="replay" />
